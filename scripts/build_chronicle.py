@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""全天纪实 Word 排版库。只需填内容，字体、配色、间距和表格样式已内置。
+"""会议纪要与全天纪实 Word 排版库。只需填内容，字体、配色、间距和表格样式已内置。
 
     from build_chronicle import ChronicleBuilder
     c = ChronicleBuilder()
@@ -89,6 +89,21 @@ class ChronicleBuilder:
         if left is not None: ind.set(qn("w:left"), str(left))
         if hanging is not None: ind.set(qn("w:hanging"), str(hanging))
 
+    def _outline(self, p, level):
+        """设大纲级别：Word 导航窗格、PDF 书签和合集目录都靠它。"""
+        o = OxmlElement("w:outlineLvl"); o.set(qn("w:val"), str(level))
+        p._p.get_or_add_pPr().append(o)
+
+    def _field(self, p, code, cached, size, color):
+        """插入 Word 域，cached 为未刷新时显示的值。"""
+        for kind, text in (("begin", None), (None, code), ("separate", None), ("text", cached), ("end", None)):
+            run = p.add_run(); self._font(run, size, color)
+            if kind == "text": run.text = text
+            elif kind is None:
+                e = OxmlElement("w:instrText"); e.set(qn("xml:space"), "preserve"); e.text = f" {text} "; run._r.append(e)
+            else:
+                e = OxmlElement("w:fldChar"); e.set(qn("w:fldCharType"), kind); run._r.append(e)
+
     def _p(self):
         return self.doc.add_paragraph()
 
@@ -116,7 +131,7 @@ class ChronicleBuilder:
     def heading(self, text):
         """一级标题（写在前面/第一部分/…/结语）：15pt 粗藏青 + 下方细横线。"""
         p = self._p(); p.paragraph_format.keep_with_next = True; self._sp(p, 1.4, 14, 6)
-        self._font(p.add_run(text), 15, TITLE, True); self._border(p, "bottom", 10, "1F4D78")
+        self._font(p.add_run(text), 15, TITLE, True); self._border(p, "bottom", 10, "1F4D78"); self._outline(p, 0)
 
     def secsub(self, text):
         """一级标题下的副标题：13pt 强调蓝。"""
@@ -124,7 +139,7 @@ class ChronicleBuilder:
 
     def subhead(self, text):
         """二级小标题（1.1 / 2.3 …）：12.5pt 粗藏青。"""
-        p = self._p(); p.paragraph_format.keep_with_next = True; self._sp(p, 1.4, 10, 5); self._font(p.add_run(text), 12.5, TITLE, True)
+        p = self._p(); p.paragraph_format.keep_with_next = True; self._sp(p, 1.4, 10, 5); self._font(p.add_run(text), 12.5, TITLE, True); self._outline(p, 1)
 
     def biz(self, text):
         """业务线小标题（以 ▍ 开头）：11.5pt 粗深藏蓝。"""
@@ -219,6 +234,12 @@ class ChronicleBuilder:
             pic.width, pic.height = Emu(int(pic.width * limit / pic.height)), Emu(limit)
         if alt: pic._inline.docPr.set("descr", alt)
         return pic
+
+    def footer(self, text=""):
+        """页脚：可选文字加页码，居中。"""
+        p = self.doc.sections[0].footer.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if text: self._font(p.add_run(text + "　·　"), 9, GRAY)
+        self._field(p, "PAGE", "1", 9, GRAY)
 
     def page_break(self):
         self.doc.add_page_break()
